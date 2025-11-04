@@ -1,0 +1,212 @@
+<!--
+Simple Hangman Website (single-file)
+Save this as: hangman_web.html
+Open in browser (double-click) or use VS Code Live Server to preview.
+
+Features:
+- Random word from built-in list
+- Shows progress with underscores
+- Clickable on-screen keyboard + optional physical keyboard input
+- Draws a simple SVG hangman step-by-step (6 wrong guesses)
+- Reset / New game button
+
+Designed for beginner-friendly use (1st semester).
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hangman — Simple Web Version</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;color-scheme:dark}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#071025 0%,#051123 100%);color:#e6eef6}
+    .wrap{width:920px;max-width:95%;padding:24px;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.15));border-radius:12px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    h1{margin:0 0 6px;font-size:22px}
+    p.lead{margin:0 0 16px;color:var(--muted)}
+    .top{display:flex;gap:16px;align-items:center}
+    .left{flex:1}
+    .right{width:320px}
+    .word{font-size:28px;letter-spacing:10px;padding:18px 12px;border-radius:8px;background:rgba(255,255,255,0.02);text-align:center}
+    .keyboard{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+    .key{padding:10px 12px;border-radius:8px;background:#08121b;border:1px solid rgba(255,255,255,0.03);cursor:pointer;user-select:none}
+    .key.disabled{opacity:0.35;cursor:not-allowed}
+    .controls{display:flex;gap:8px;margin-top:14px}
+    button{cursor:pointer;padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:#012; font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+    .status{margin-top:12px}
+    .hangman-svg{width:320px;height:320px;background:linear-gradient(180deg,#042133,#021220);border-radius:8px;display:flex;align-items:center;justify-content:center}
+    .small{font-size:12px}
+    footer{margin-top:14px;color:var(--muted);font-size:13px}
+    @media (max-width:880px){.top{flex-direction:column}.right{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Hangman — Simple Web Version</h1>
+    <p class="lead">Click letters or press keys on your keyboard. Guess the word before the hangman is complete.</p>
+
+    <div class="top">
+      <div class="left">
+        <div class="word" id="word">_ _ _ _ _ _</div>
+
+        <div class="controls">
+          <button id="newGame">New Game</button>
+          <div class="muted" style="align-self:center;padding-left:8px">Wrong: <span id="wrongCount">0</span>/6</div>
+        </div>
+
+        <div class="status small" id="message">Good luck!</div>
+
+        <div class="keyboard" id="keyboard"></div>
+      </div>
+
+      <div class="right">
+        <div class="hangman-svg" id="svgWrap">
+          <!-- SVG will be drawn here -->
+          <svg id="hangmanSvg" width="220" height="260" viewBox="0 0 220 260" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+      </div>
+    </div>
+
+    <footer>Open this file in your browser. To run from VS Code use the Live Server extension for instant reload.</footer>
+  </div>
+
+<script>
+(() => {
+  const words = ["computer","science","program","hangman","variable","compile","function","pointer","array","string","student","college","binary","console","keyboard","monitor","network","process","storage","compile"]
+  let secret = ''
+  let revealed = []
+  let wrong = 0
+  const MAX_WRONG = 6
+  const svg = document.getElementById('hangmanSvg')
+  const wordEl = document.getElementById('word')
+  const keyboardEl = document.getElementById('keyboard')
+  const wrongCountEl = document.getElementById('wrongCount')
+  const messageEl = document.getElementById('message')
+  const newGameBtn = document.getElementById('newGame')
+
+  function pickWord(){
+    secret = words[Math.floor(Math.random()*words.length)]
+    revealed = Array(secret.length).fill('_')
+    wrong = 0
+    updateUI()
+    drawHangman()
+    messageEl.textContent = 'Good luck!'
+  }
+
+  function updateUI(){
+    wordEl.textContent = revealed.join(' ')
+    wrongCountEl.textContent = wrong
+    // enable/disable keys
+    document.querySelectorAll('.key').forEach(k => {
+      const letter = k.dataset.letter
+      k.classList.toggle('disabled', k.classList.contains('used'))
+    })
+  }
+
+  function makeKeyboard(){
+    keyboardEl.innerHTML = ''
+    const letters = 'abcdefghijklmnopqrstuvwxyz'
+    for(const ch of letters){
+      const btn = document.createElement('div')
+      btn.className = 'key'
+      btn.textContent = ch
+      btn.dataset.letter = ch
+      btn.addEventListener('click', ()=> handleGuess(ch, btn))
+      keyboardEl.appendChild(btn)
+    }
+  }
+
+  function handleGuess(ch, btnNode){
+    if(btnNode && btnNode.classList.contains('used')) return
+    if(!btnNode){
+      // find the matching button
+      btnNode = document.querySelector(`.key[data-letter='${ch}']`)
+    }
+    if(btnNode) btnNode.classList.add('used')
+
+    if(secret.indexOf(ch) !== -1){
+      for(let i=0;i<secret.length;i++) if(secret[i]===ch) revealed[i]=ch
+      messageEl.textContent = `Nice! '${ch}' is in the word.`
+    } else {
+      wrong++
+      messageEl.textContent = `Nope — '${ch}' is not in the word.`
+    }
+    updateUI()
+    drawHangman()
+    checkEnd()
+  }
+
+  function checkEnd(){
+    if(revealed.every(c=>c!=='_')){
+      messageEl.textContent = 'You win! 🎉 Click New Game to play again.'
+      disableAllKeys()
+    } else if(wrong>=MAX_WRONG){
+      messageEl.textContent = `Game over — the word was: ${secret}`
+      revealed = secret.split('')
+      updateUI()
+      disableAllKeys()
+    }
+  }
+
+  function disableAllKeys(){
+    document.querySelectorAll('.key').forEach(k=>k.classList.add('used'))
+  }
+
+  function drawHangman(){
+    // clear
+    while(svg.firstChild) svg.removeChild(svg.firstChild)
+    // base
+    const ns = 'http://www.w3.org/2000/svg'
+    const add = (tag, attr={}) => { const el = document.createElementNS(ns, tag); for(const k in attr) el.setAttribute(k, attr[k]); svg.appendChild(el); return el }
+    add('line',{x1:20,y1:240,x2:200,y2:240,stroke:'#88b8c8', 'stroke-width':4,'stroke-linecap':'round'})
+    add('line',{x1:60,y1:240,x2:60,y2:20,stroke:'#88b8c8','stroke-width':4,'stroke-linecap':'round'})
+    add('line',{x1:60,y1:20,x2:150,y2:20,stroke:'#88b8c8','stroke-width':4,'stroke-linecap':'round'})
+    add('line',{x1:150,y1:20,x2:150,y2:44,stroke:'#88b8c8','stroke-width':4,'stroke-linecap':'round'})
+
+    // draw parts based on wrong count (1..6)
+    if(wrong>0){ // head
+      add('circle',{cx:150,cy:66,r:22,stroke:'#dbeffd','stroke-width':4,fill:'none'})
+    }
+    if(wrong>1){ // body
+      add('line',{x1:150,y1:88,x2:150,y2:150,stroke:'#dbeffd','stroke-width':4,'stroke-linecap':'round'})
+    }
+    if(wrong>2){ // left arm
+      add('line',{x1:150,y1:100,x2:120,y2:130,stroke:'#dbeffd','stroke-width':4,'stroke-linecap':'round'})
+    }
+    if(wrong>3){ // right arm
+      add('line',{x1:150,y1:100,x2:180,y2:130,stroke:'#dbeffd','stroke-width':4,'stroke-linecap':'round'})
+    }
+    if(wrong>4){ // left leg
+      add('line',{x1:150,y1:150,x2:125,y2:190,stroke:'#dbeffd','stroke-width':4,'stroke-linecap':'round'})
+    }
+    if(wrong>5){ // right leg
+      add('line',{x1:150,y1:150,x2:175,y2:190,stroke:'#dbeffd','stroke-width':4,'stroke-linecap':'round'})
+    }
+  }
+
+  // keyboard listener
+  document.addEventListener('keydown', (e)=>{
+    if(e.key && /^[a-zA-Z]$/.test(e.key)){
+      const ch = e.key.toLowerCase()
+      const btn = document.querySelector(`.key[data-letter='${ch}']`)
+      if(btn && !btn.classList.contains('used')) handleGuess(ch, btn)
+    }
+  })
+
+  // new game
+  newGameBtn.addEventListener('click', ()=>{
+    // reset key states
+    document.querySelectorAll('.key').forEach(k=>k.classList.remove('used'))
+    pickWord()
+  })
+
+  // init
+  makeKeyboard()
+  pickWord()
+})();
+</script>
+</body>
+</html>
